@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="UTF-8">
+<title>Alert System - Analytics Project Tool</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+body { font-family: Arial; background:#000; color:white; padding:30px; }
+.card { max-width:950px; margin:auto; }
+
+.header { display:flex; align-items:center; gap:20px; }
+.header img { height:90px; }
+
+.lema { color:#aaa; font-size:14px; }
+
+.topo {
+  margin-top:20px;
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:15px;
+}
+
+.bloco {
+  border:1px solid #222;
+  padding:20px;
+  margin-top:15px;
+  border-radius:12px;
+  background:#0a0a0a;
+  position:relative;
+}
+
+select, input {
+  width:100%;
+  padding:12px;
+  margin-top:6px;
+  background:white;
+  color:black;
+  border-radius:8px;
+  border:none;
+}
+
+button {
+  padding:12px;
+  margin-top:12px;
+  border-radius:8px;
+  border:none;
+  cursor:pointer;
+  font-weight:bold;
+}
+
+.add { background:#333; color:white; }
+.calc { background:#ff6600; color:white; }
+.pdf { background:#aaa; color:black; }
+.reset { background:#222; color:white; }
+
+.remover {
+  position:absolute;
+  right:12px;
+  top:12px;
+  background:#ff3b3b;
+  color:white;
+  width:34px;
+  height:34px;
+  border-radius:50%;
+}
+
+.resultado {
+  margin-top:25px;
+  padding:20px;
+  background:#111;
+  border-radius:12px;
+}
+
+.highlight {
+  font-size:18px;
+  font-weight:bold;
+  color:orange;
+}
+
+.range {
+  width:100%;
+  margin-top:10px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="card">
+
+<div class="header">
+  <img src="logo.png">
+  <div class="lema">
+    Visão tecnológica<br>a favor da tranquilidade.
+  </div>
+</div>
+
+<h2>Alert System - Analytics Project Tool</h2>
+
+<div class="topo">
+  <input type="text" id="cliente" placeholder="Nome do Cliente">
+  <input type="text" id="projeto" placeholder="Nome do Projeto">
+</div>
+
+<!-- RETENÇÃO -->
+<div style="margin-top:20px;">
+  <label>Tempo de Retenção de Dados (Logs/Fotos)</label>
+
+  <input class="range" type="range" id="retencaoRange" min="30" max="360" step="30" value="30" oninput="atualizarRetencao()">
+
+  <div id="retencaoLabel"><b>30 dias</b></div>
+
+  <div id="retencaoTB" style="color:#00ff99;">
+    Armazenamento estimado: 1TB
+  </div>
+
+  <small style="color:#aaa;">
+    30 dias = 1TB • +30 dias = +1TB (até 1 ano)
+  </small>
+</div>
+
+<div id="container"></div>
+
+<button class="add" onclick="adicionar()">+ Adicionar Analítico</button>
+<button class="calc" onclick="calcular()">Calcular</button>
+<button class="pdf" onclick="gerarPDF()">Gerar PDF</button>
+<button class="reset" onclick="resetar()">Novo Projeto</button>
+
+<div id="resultado" class="resultado"></div>
+
+</div>
+
+<script>
+
+// GRUPOS
+const gpuAnaliticos = ["FUMACA","REDZONE","QR","TRAVESSIA","ENGATE","MEDICAO"];
+const cpuAnaliticos = ["4OLHOS","TEMPERATURA","PORTARIA"];
+
+// GPU VISION
+const gpuTabela = [
+  { vram:8, a:"RTX A2000", b:"RTX 4060 Ti", c:"RTX 3070"},
+  { vram:12, a:"RTX A2000 12GB", b:"RTX 3060", c:"RTX 3080"},
+  { vram:16, a:"RTX A4000", b:"RTX 2000 Ada", c:"RTX 4070 Ti SUPER"},
+  { vram:24, a:"RTX A5000", b:"RTX 3090", c:"RTX 4090"}
+];
+
+// STARTER KIT VISION
+const starterKits = {
+  1: { cpu: "Intel i7 14ª", ram: "16GB" },
+  2: { cpu: "Intel i7 14ª", ram: "32GB" },
+  3: { cpu: "Intel Xeon", ram: "32GB" }
+};
+
+// IPX COMPLETO (com faixa)
+const ipxTabela = [
+  { cams:2, faixa:"A", cpu:"i5 12ª", gpu:["1050TI","1050TI","1050TI"] },
+  { cams:4, faixa:"B", cpu:"i5 12ª", gpu:["GTX 2060","GTX 2060","GTX 2060"] },
+  { cams:5, faixa:"C", cpu:"i5 12ª", gpu:["2060 SUPER","2060 SUPER","2060 SUPER"] },
+  { cams:6, faixa:"D", cpu:"i7 14ª", gpu:["RTX 2080 Ti","RTX 3060","A4000"] },
+  { cams:7, faixa:"E", cpu:"i7 14ª", gpu:["A4500","A4500","A4500"] },
+  { cams:8, faixa:"F", cpu:"i7 14ª", gpu:["RTX 3080","L4 Tensor","A4500"] },
+  { cams:10, faixa:"G", cpu:"Xeon", gpu:["A16","A16","A16"] },
+  { cams:12, faixa:"H", cpu:"i9 14ª", gpu:["RTX 3090","RTX 4000","RTX 4090"] },
+  { cams:18, faixa:"I", cpu:"i9 14ª", gpu:["RTX 4090","L4","L4"] }
+];
+
+// RETENÇÃO
+function atualizarRetencao() {
+  let dias = document.getElementById("retencaoRange").value;
+  let tb = Math.ceil(dias / 30);
+
+  document.getElementById("retencaoLabel").innerHTML = "<b>" + dias + " dias</b>";
+  document.getElementById("retencaoTB").innerText = "Armazenamento estimado: " + tb + "TB";
+}
+
+// ADD ANALITICO
+function adicionar() {
+  const div = document.createElement("div");
+  div.className = "bloco";
+
+  div.innerHTML = `
+    <button class="remover" onclick="this.parentElement.remove()">×</button>
+
+    <label>Analítico</label>
+    <select class="tipo">
+      <option value="FUMACA">Detector Fumaça</option>
+      <option value="REDZONE">Red Zone Pessoas</option>
+      <option value="QR">Leitor QR Code</option>
+      <option value="TRAVESSIA">Travessia Segura</option>
+      <option value="ENGATE">Detector Engate Pendural</option>
+      <option value="MEDICAO">Medição Barra</option>
+
+      <option value="4OLHOS">4 Olhos (Sem uso de GPU)</option>
+      <option value="TEMPERATURA">Controle Temperatura (Sem uso de GPU)</option>
+      <option value="PORTARIA">Portaria Inteligente (Sem uso de GPU)</option>
+
+      <option value="IPX">IPX</option>
+    </select>
+
+    <label>Câmeras</label>
+    <input type="number" class="cams" value="0">
+  `;
+
+  document.getElementById("container").appendChild(div);
+}
+
+// CALCULO
+function calcular(){
+
+  const blocos = document.querySelectorAll(".bloco");
+
+  let totalVRAM = 0;
+  let ipxTotal = 0;
+  let html = "";
+
+  blocos.forEach(b=>{
+    const tipo = b.querySelector(".tipo").value;
+    const nome = b.querySelector(".tipo").selectedOptions[0].text;
+    const cams = parseInt(b.querySelector(".cams").value)||0;
+
+    if(cams===0) return;
+
+    if(tipo==="IPX"){ ipxTotal+=cams; return; }
+
+    html += `${nome}: ${cams} câmeras<br>`;
+
+    if(gpuAnaliticos.includes(tipo)) totalVRAM += cams;
+  });
+
+  let dias = document.getElementById("retencaoRange").value;
+  let tb = Math.ceil(dias / 30);
+
+  // VISION
+  if(totalVRAM>0){
+    let gpuEscolhida = gpuTabela.find(g=> totalVRAM <= g.vram) || gpuTabela[gpuTabela.length-1];
+    let kit = totalVRAM<=10?1: totalVRAM<=20?2:3;
+
+    html += `
+      <br><h3>VISION</h3>
+      <div class="highlight">Starter Kit: Faixa ${kit}</div>
+
+      CPU: ${starterKits[kit].cpu}<br>
+      RAM: ${starterKits[kit].ram}<br>
+
+      GPU:<br>
+      1ª Opção - Baixo Desempenho - ${gpuEscolhida.c}<br>
+      2ª Opção - Médio Desempenho - ${gpuEscolhida.b}<br>
+      3ª Opção - Alto Desempenho - ${gpuEscolhida.a}<br><br>
+
+      Armazenamento: ${tb}TB (${dias} dias)<br>
+      SO: Linux<br><br>
+    `;
+  }
+
+  // IPX
+  if(ipxTotal>0){
+    let conf = ipxTabela.find(i=> ipxTotal<=i.cams) || ipxTabela[ipxTabela.length-1];
+
+    html += `
+      <h3>IPX: ${ipxTotal} câmeras</h3>
+      IP Extreme<br>
+      <div class="highlight">Starter Kit: Faixa ${conf.faixa}</div>
+
+      CPU: ${conf.cpu}<br>
+      RAM: 16GB<br>
+
+      GPU:<br>
+      1ª Opção - Baixo Desempenho - ${conf.gpu[0]}<br>
+      2ª Opção - Médio Desempenho - ${conf.gpu[1]}<br>
+      3ª Opção - Alto Desempenho - ${conf.gpu[2]}<br><br>
+
+      Armazenamento: ${tb}TB (${dias} dias)<br>
+      SO: Windows 11
+    `;
+  }
+
+  document.getElementById("resultado").innerHTML = html || "Nenhum analítico selecionado";
+}
+
+function gerarPDF(){
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF();
+
+  const texto = document.getElementById("resultado").innerText;
+  const linhas = doc.splitTextToSize(texto,170);
+
+  doc.text(linhas,20,20);
+  doc.save("proposta.pdf");
+}
+
+function resetar(){
+  document.getElementById("container").innerHTML="";
+  document.getElementById("resultado").innerHTML="";
+}
+
+atualizarRetencao();
+
+</script>
+
+</body>
+</html>
